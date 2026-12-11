@@ -29,8 +29,9 @@
     "@google/generative-ai": "^0.16.0",
     "@googlemaps/google-maps-services-js": "^3.4.0",
     "@react-google-maps/api": "^2.19.3",
-    "formidable": "^3.5.1",
     "firebase": "^10.14.1",
+    "firebase-admin": "^12.7.0",
+    "formidable": "^3.5.1",
     "framer-motion": "^11.3.21",
     "gray-matter": "^4.0.3",
     "i18next": "^23.12.2",
@@ -46,6 +47,7 @@
     "remark-html": "^16.0.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
     "@types/formidable": "^3.4.5",
     "@types/google-cloud__text-to-speech": "^0.5.2",
     "@types/node": "^22.1.0",
