@@ -48,7 +48,7 @@ export async function getStaticProps({ locale }: { locale: string }) {
 
   return {
     props: {
-      ...(await serverSideTranslations(locale ?? 'ja', ['common'])),
+      ...(await serverSideTranslations(locale ?? 'en', ['common'])),
       content: contentHtml,
     },
   }

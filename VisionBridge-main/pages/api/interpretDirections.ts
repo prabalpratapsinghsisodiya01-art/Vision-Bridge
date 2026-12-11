@@ -26,12 +26,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
 
       const prompt = `
-        以下の経路情報を、視覚障害者にとって理解しやすい日本語の説明に変換してください。
-        歩行者向けのナビゲーションとして、重要な曲がり角、目印、および注意点を含めてください。
-        説明は簡潔で、順序立てて、安全性を重視したものにしてください。
-        各ステップは50文字以内で説明してください。
+        Convert the following route information into clear, easy-to-understand English spoken directions for a visually impaired person.
+        For pedestrian navigation, include key turns, notable landmarks, and caution areas.
+        Keep instructions concise, sequential, and safety-focused.
+        Keep each step short and easy to understand when spoken aloud.
+        Never invent distances or directions not present in the data.
 
-        経路情報:
+        Route information:
         ${JSON.stringify(directionsData, null, 2)}
       `;
 

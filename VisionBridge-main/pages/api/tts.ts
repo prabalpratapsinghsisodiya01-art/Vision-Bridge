@@ -18,7 +18,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       const request = {
         input: { text },
-        voice: { languageCode: 'ja-JP', name: 'ja-JP-Neural2-B', ssmlGender: 'FEMALE' as const },
+        voice: { languageCode: 'en-US', name: 'en-US-Neural2-F', ssmlGender: 'FEMALE' as const },
         audioConfig: { 
           audioEncoding: 'MP3' as const,
           speakingRate: rate,
@@ -37,7 +37,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.send(Buffer.from(audioContent));
     } catch (error) {
       console.error('Error in text-to-speech:', error);
-      let errorMessage = 'テキスト読み上げ中にエラーが発生しました';
+      let errorMessage = 'Error during text-to-speech synthesis';
       if (error instanceof Error) {
         errorMessage += `: ${error.message}`;
       }

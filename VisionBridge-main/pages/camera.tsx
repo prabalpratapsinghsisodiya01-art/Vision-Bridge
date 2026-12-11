@@ -57,7 +57,7 @@ const Home: NextPage = () => {
 
 export const getStaticProps: GetStaticProps = async ({ locale }) => ({
   props: {
-    ...await serverSideTranslations(locale ?? 'ja', ['common']),
+    ...await serverSideTranslations(locale ?? 'en', ['common']),
   },
 })
 

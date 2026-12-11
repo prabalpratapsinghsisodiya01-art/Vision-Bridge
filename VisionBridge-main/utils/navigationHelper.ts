@@ -41,7 +41,7 @@ export async function getDirections(origin: string, destination: string, mode: g
       if (placesResult.length > 0 && placesResult[0].formatted_address) {
         return getDirections(origin, placesResult[0].formatted_address, mode);
       } else {
-        throw new Error('目的地が見つかりません。正確な住所や場所名を入力してください。');
+        throw new Error('Destination not found. Please enter a valid address or place name.');
       }
     }
     throw error;

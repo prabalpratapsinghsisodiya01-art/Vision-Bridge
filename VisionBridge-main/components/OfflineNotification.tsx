@@ -31,7 +31,7 @@ const OfflineNotification: React.FC = () => {
       borderRadius="md"
       textAlign="center"
     >
-      <Text>現在オフラインです。一部の機能が利用できない可能性があります。</Text>
+      <Text>You are currently offline. Some features may not be available.</Text>
     </Box>
   );
 };

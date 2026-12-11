@@ -4,7 +4,7 @@ export async function analyzeImageWithAI(data: string | Blob, analysisMode: Anal
     if (analysisMode === 'video') {
       if (!(data instanceof Blob)) {
         console.error('Received data type:', typeof data);
-        throw new Error(`動画データはBlobである必要があります。受け取ったデータ型: ${typeof data}`);
+        throw new Error(`Video data must be a Blob. Received type: ${typeof data}`);
       }
 
       const base64data = await blobToBase64(data);
@@ -21,7 +21,7 @@ export async function analyzeImageWithAI(data: string | Blob, analysisMode: Anal
       });
 
       if (!response.ok) {
-        throw await handleResponseError(response, '動画分析に失敗しました');
+        throw await handleResponseError(response, 'Video analysis failed');
       }
       const { analysis } = await response.json();
       result = analysis;
@@ -32,7 +32,7 @@ export async function analyzeImageWithAI(data: string | Blob, analysisMode: Anal
         body: JSON.stringify({ imageData: data, analysisMode, previousAnalysis }),
       });
       if (!response.ok) {
-        throw await handleResponseError(response, '画像分析に失敗しました');
+        throw await handleResponseError(response, 'Image analysis failed');
       }
       const { analysis } = await response.json();
       result = analysis;
@@ -40,7 +40,7 @@ export async function analyzeImageWithAI(data: string | Blob, analysisMode: Anal
 
     return result;
   } catch (error) {
-    console.error("画像/動画の分析中にエラーが発生しました:", error);
+    console.error("Error during image/video analysis:", error);
     throw error;
   }
 }

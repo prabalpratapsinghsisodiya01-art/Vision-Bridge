@@ -47,17 +47,17 @@ exports.interpretDirections = async (req, res) => {
       });
 
       const prompt = `
-        以下の経路情報を、視覚障害者にとって理解しやすい日本語の説明に変換してください。
-        1. 目的地までの総距離と予想所要時間を報告してください。
-        2. 歩行者向けのナビゲーションとして、以下の情報を含めてください：
-           - 主要な曲がり角
-           - 目印となる建物や施設
-           - 注意が必要な箇所（交差点、段差など）
-        3. 説明は簡潔で、順序立てて、安全性を重視したものにしてください。
-        4. 各ステップは50文字以内で説明してください。
-        5. 安全に関わるため、ハルシネーションは絶対にしないでください。
+        Convert the following route information into clear, easy-to-understand English spoken directions for a visually impaired person.
+        1. Report the total distance and estimated travel time to the destination.
+        2. For pedestrian navigation, include:
+           - Key turns (e.g., "Turn left in approximately 20 metres.")
+           - Notable landmarks or buildings
+           - Caution areas (intersections, steps, crosswalks)
+        3. Keep instructions concise, sequential, and safety-focused.
+        4. Keep each step under 15 words.
+        5. Never invent distances, directions, or landmarks not present in the data.
 
-        経路情報:
+        Route information:
         ${JSON.stringify(processedData, null, 2)}
       `;
 
