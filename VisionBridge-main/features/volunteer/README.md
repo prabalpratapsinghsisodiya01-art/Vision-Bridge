@@ -72,10 +72,14 @@ tampering, and reads of another user's request/notification/trip.
 
 ### Status after the Firestore fix
 
-`approveVolunteer` now completes against Firestore: the request moves to `MATCHED`, the trip is
-created, and the volunteer's notification is written by the server route. Volunteer acceptance
-still uses the client-side conditional write and is permitted by the rules' pre-matching update
-path; moving it server-side is the next hardening step.
+`approveVolunteer` completes against Firestore: the request moves to `MATCHED`, the trip is created,
+and the volunteer's notification is written by the server route.
+
+**Volunteer acceptance does NOT work against Firestore yet.** Measured against the emulator, a
+volunteer's client update to accept a request is rejected (`PERMISSION_DENIED`): the request's
+update rule only permits the traveller before matching, and never permits the volunteer. Acceptance
+therefore still needs its own server route (an `acceptRequest` API using the Admin SDK plus a
+transaction). Until that exists the end-to-end flow works in `InMemoryStore` only.
 
 ## Testing
 

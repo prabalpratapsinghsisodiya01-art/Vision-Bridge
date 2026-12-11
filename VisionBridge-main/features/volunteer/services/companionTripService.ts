@@ -163,6 +163,19 @@ export async function blockParticipant(ctx: WorkflowContext, blockerId: string, 
 
 /** Volunteer accept, persisted, with the traveller notified (Step 7-8). */
 export async function volunteerAccepts(ctx: WorkflowContext, requestId: string, volunteerId: string, volunteerName: string) {
+  // The rules forbid a volunteer writing the request status, so real acceptance is server-side.
+  if (!ctx.store.isLocal) {
+    const token = await getIdToken();
+    const response = await fetch('/api/volunteer/acceptRequest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ requestId }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return { accepted: false, reason: payload.reason ?? payload.error ?? 'ALREADY_TAKEN' };
+    return { accepted: true };
+  }
+
   const { acceptRequestAsVolunteer } = await import('./volunteerStore');
   const result = await acceptRequestAsVolunteer(ctx.store, requestId, volunteerId, volunteerName);
   if (result.accepted) {
