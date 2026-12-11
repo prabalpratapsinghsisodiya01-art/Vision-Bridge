@@ -3,11 +3,12 @@
  * Two accounts: TRAVELLER (A) owns the request, VOLUNTEER (B) accepts it.
  */
 const { readFileSync } = require('fs');
+const { resolve } = require('path');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
 const { doc, getDoc, setDoc, updateDoc, collection, getDocs } = require('firebase/firestore');
 
 const PROJECT_ID = 'waymate-rules-test';
-const RULES = readFileSync('C:/Users/Lenovo/Vision-Bridge/VisionBridge-main/firestore.rules', 'utf8');
+const RULES = readFileSync(resolve(__dirname, '../../firestore.rules'), 'utf8');
 
 const TRAVELLER = 'traveller-A';
 const VOLUNTEER = 'volunteer-B';
