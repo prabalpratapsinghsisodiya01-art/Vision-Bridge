@@ -1,7 +1,7 @@
 module.exports = {
   i18n: {
-    defaultLocale: 'ja',
-    locales: ['ja', 'en'],
+    defaultLocale: 'en',
+    locales: ['en', 'ja'],
   },
   localePath: typeof window === 'undefined' ? require('path').resolve('./public/locales') : '/locales',
 }

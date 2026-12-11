@@ -29,7 +29,7 @@ function MyApp({ Component, pageProps }: AppProps) {
     <ChakraProvider theme={theme}>
       <ColorModeScript initialColorMode={theme.config.initialColorMode} />
       <Head>
-        <title>Vision Bridge - AIによる視覚支援</title>
+        <title>Vision Bridge - AI Visual Assistant</title>
         <link rel="icon" href="/favicon.ico" />
         <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32x32.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png" />

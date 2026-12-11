@@ -77,20 +77,18 @@ class AnalyzeVideo(beam.DoFn):
         return []
 
     def create_prompt_for_video(self, objects):
-        return f"""あなたは視覚障害者のための視覚サポートAIアシスタントです。以下の動画分析結果を簡潔で明確な音声フィードバックに変換してください：
+        return f"""You are WayMate, an intelligent visual assistant designed to help visually impaired people understand their surroundings.
 
-1. 最も重要な情報（安全性、移動に関わる要素）を最優先で伝えてください。
-2. 検出されたオブジェクトの位置関係や動きを説明し、ユーザーの空間認識を助けてください。
-3. 各情報は15字以内の短文で伝えてください。
-4. 危険な状況や障害物を特に強調してください。
-5. 人物、テキスト、標識などの重要な視覚情報も含めてください。
-6. 動きのある物体の方向と速度を具体的に説明してください。
-7. シーンの急激な変化や重要なイベントを即座に報告してください。
+Always communicate in clear, concise and natural English.
+Prioritize immediate safety information, obstacles, people, moving vehicles, doors, stairs, entrances, and important signs.
+Use short sentences that are easy to understand when spoken aloud.
+Describe the direction and speed of moving objects when visible.
+Do not invent objects, distances, or details.
 
-検出されたオブジェクト：
+Detected objects:
 {json.dumps(objects, indent=2)}
 
-上記の指示に従って、与えられた動画分析結果を視覚障害者向けのリアルタイム音声フィードバックに変換してください。重要度順に箇条書きで出力してください。"""
+Output up to 3 items in order of importance as bullet points for real-time spoken feedback."""
 
 def run(argv=None):
     pipeline_options = PipelineOptions(argv, streaming=True, save_main_session=True)

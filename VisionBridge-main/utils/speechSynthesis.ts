@@ -84,6 +84,15 @@ async function playNextInQueue() {
     console.warn('Cloud TTS unavailable, falling back to browser speechSynthesis:', error);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'en-US';
+      const voices = window.speechSynthesis.getVoices();
+      const englishVoice =
+        voices.find(v => v.lang === 'en-IN') ||
+        voices.find(v => v.lang.startsWith('en-US')) ||
+        voices.find(v => v.lang.startsWith('en'));
+      if (englishVoice) {
+        utterance.voice = englishVoice;
+      }
       utterance.rate = speechRate;
       utterance.volume = speechVolume;
       utterance.onend = () => playNextInQueue();
