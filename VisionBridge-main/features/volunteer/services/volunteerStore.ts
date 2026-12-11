@@ -1,22 +1,64 @@
 import type { LatLng } from '../utils/geo';
-import type { AssistanceRequest, AssistanceRequestStatus } from '../types/request.types';
-import type { VolunteerAvailability } from '../types/persistence.types';
+import type { AssistanceRequest, AssistanceRequestStatus, VolunteerVisibleRequest } from '../types/request.types';
+import type { VolunteerAvailability, UserReport, ReportCategory } from '../types/persistence.types';
+import type { AppNotification } from '../types/notification.types';
+import type { CompanionTrip, SharedLocation } from '../types/trip.types';
+import type { VolunteerProfile } from '../types/volunteer.types';
 import { ACCEPTABLE_STATUSES } from './requestStateMachine';
+import { boundingBox } from '../utils/geo';
 
 /**
- * Minimum store the volunteer module needs. Implemented by FirestoreStore in the app and by
+ * Store the volunteer module needs. Implemented by FirestoreStore in the app and by
  * InMemoryStore in tests/demo mode, so the critical accept path is testable without Firebase.
  */
 export interface VolunteerStore {
   listAvailableVolunteers(now: string): Promise<VolunteerAvailability[]>;
   getRequest(requestId: string): Promise<AssistanceRequest | null>;
-  /** Returns the new status, or null when the precondition failed (someone else moved first). */
+  /** Returns true when the write applied; false when someone else moved first. */
   compareAndSetRequestStatus(
     requestId: string,
     expected: AssistanceRequestStatus[],
     patch: Partial<AssistanceRequest> & { status: AssistanceRequestStatus }
   ): Promise<boolean>;
   getBlockedIds(userId: string): Promise<string[]>;
+
+  saveAvailability(a: AvailabilityInput): Promise<void>;
+  getAvailability(volunteerId: string): Promise<VolunteerAvailability | null>;
+  createRequest(r: AssistanceRequest): Promise<void>;
+  listTravellerRequests(travellerId: string): Promise<AssistanceRequest[]>;
+  listVolunteerRequests(volunteerId: string): Promise<VolunteerVisibleRequest[]>;
+  getVolunteerProfile(uid: string): Promise<VolunteerProfile | null>;
+  saveVolunteerProfile(p: VolunteerProfile): Promise<void>;
+  createTrip(trip: CompanionTrip): Promise<void>;
+  getTrip(tripId: string): Promise<CompanionTrip | null>;
+  listTrips(userId: string): Promise<CompanionTrip[]>;
+  updateTrip(tripId: string, patch: Partial<CompanionTrip>): Promise<void>;
+  setConsent(tripId: string, role: 'traveller' | 'volunteer', granted: boolean): Promise<CompanionTrip>;
+  writeNotification(n: AppNotification): Promise<void>;
+  listNotifications(recipientId: string): Promise<AppNotification[]>;
+  markNotificationRead(notificationId: string): Promise<void>;
+  blockUser(blockerId: string, blockedId: string): Promise<void>;
+  reportUser(input: {
+    reporterId: string;
+    reportedId: string;
+    category: ReportCategory;
+    details?: string;
+    requestId?: string;
+    tripId?: string;
+  }): Promise<UserReport>;
+  writeLiveLocation(tripId: string, update: { latitude: number; longitude: number; updatedBy: string }): Promise<void>;
+  readLiveLocation(tripId: string, userId: string): Promise<SharedLocation | null>;
+}
+
+export interface AvailabilityInput {
+  volunteerId: string;
+  available: boolean;
+  originArea: string;
+  destinationArea: string;
+  departureTime: string;
+  maxExtraDistanceMetres: number;
+  maxExtraTimeSeconds: number;
+  routePath?: LatLng[];
 }
 
 export interface AcceptResult {
@@ -40,6 +82,8 @@ export async function acceptRequestAsVolunteer(
 
   const blockedByTraveller = await store.getBlockedIds(request.travellerId);
   if (blockedByTraveller.includes(volunteerId)) return { accepted: false, reason: 'BLOCKED' };
+  const blockedByVolunteer = await store.getBlockedIds(volunteerId);
+  if (blockedByVolunteer.includes(request.travellerId)) return { accepted: false, reason: 'BLOCKED' };
 
   const ok = await store.compareAndSetRequestStatus(requestId, ACCEPTABLE_STATUSES, {
     status: 'VOLUNTEER_ACCEPTED',
@@ -50,7 +94,26 @@ export async function acceptRequestAsVolunteer(
   return ok ? { accepted: true } : { accepted: false, reason: 'ALREADY_TAKEN' };
 }
 
-/** Haversine prefilter so we do not load every available volunteer. */
+/** Builds the stored availability document, including the bounding box the prefilter uses. */
+export function toAvailabilityDocument(input: AvailabilityInput): VolunteerAvailability {
+  const path = input.routePath ?? [];
+  return {
+    volunteerId: input.volunteerId,
+    available: input.available,
+    routePath: path,
+    originArea: input.originArea,
+    destinationArea: input.destinationArea,
+    departureTime: input.departureTime,
+    maxExtraDistanceMetres: input.maxExtraDistanceMetres,
+    maxExtraTimeSeconds: input.maxExtraTimeSeconds,
+    boundingBox: path.length
+      ? boundingBox(path, 2000)
+      : { minLat: -90, maxLat: 90, minLon: -180, maxLon: 180 },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** Bounding-box prefilter so we do not load every available volunteer. */
 export function withinBox(p: LatLng, box: VolunteerAvailability['boundingBox']): boolean {
   return p.latitude >= box.minLat && p.latitude <= box.maxLat && p.longitude >= box.minLon && p.longitude <= box.maxLon;
 }

@@ -17,14 +17,29 @@ camera, speech, navigation or analysis file was modified.
 3. **Security rules** — deploy `firestore.rules`.
 4. **Routes** — `/volunteer`, `/volunteer/traveller`, `/volunteer/trip` are thin re-exports.
 
+## Implemented
+
+- Matching engine, state machine, atomic volunteer accept
+- Persistence for availability, requests, trips, consents, notifications, blocks, reports and a
+  single overwritten live-location document (no location history)
+- Traveller approve/reject, volunteer accept/decline, trip start/complete/cancel
+- Two-party location consent, unilateral revoke, stale-session expiry
+- Firestore rules, and an in-memory store used by tests and demo mode
+
 ## Not implemented (be explicit with reviewers)
 
 - **Push notifications.** No FCM/Web Push exists in this repo and none was tested. Only the in-app
   notification data layer (`notificationService.ts`) is implemented.
-- **Firestore writes for reporting/blocking from the UI.** The data types, rules and tests exist;
-  `ActiveTripPage` throws a clear error rather than faking success.
-- **Real-time listeners** for incoming requests and trip state.
+- **Real-time listeners.** Pages refresh on action rather than subscribing with `onSnapshot`.
+- **Traveller profile screen** (Phase 2): types exist, no edit UI yet.
 - **Typed verification process.** `isVerified()` only returns true for `VERIFIED`; no flow sets it.
+
+## Known limitation: write security rules
+
+`firestore.rules` denies client writes to `assistanceRequests` status, `companionTrips`,
+`matchCandidates` and `notifications`. The status transitions run from the client in this build,
+so either (a) the rules must be loosened for a hackathon demo, or (b) move the transitions into API
+routes using the Admin SDK. Option (b) is the correct production design.
 
 ## Testing
 

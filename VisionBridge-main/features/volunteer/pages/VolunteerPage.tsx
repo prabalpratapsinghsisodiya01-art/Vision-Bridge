@@ -1,18 +1,78 @@
-import { Box, Button, Container, Heading, Text } from '@chakra-ui/react';
+import { Alert, AlertDescription, AlertIcon, Box, Button, Container, Heading, Text, useToast } from '@chakra-ui/react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthGate } from '../components/AuthGate';
 import { VolunteerAvailabilityToggle } from '../components/VolunteerAvailabilityToggle';
-import { EmptyState, Section } from '../components/ui';
+import { IncomingRequestCard } from '../components/IncomingRequestCard';
+import { Section, StatusPill } from '../components/ui';
 import { useAuthUser } from '../hooks/useAuthUser';
 import { FirestoreStore } from '../services/firestoreStore';
 import { isFirebaseConfigured } from '../services/firebaseClient';
 import type { VolunteerStore } from '../services/volunteerStore';
+import { volunteerAccepts } from '../services/companionTripService';
+import type { VolunteerVisibleRequest } from '../types/request.types';
+import type { CompanionTrip } from '../types/trip.types';
 
 export default function VolunteerPage() {
   const auth = useAuthUser();
+  const toast = useToast();
   const store: VolunteerStore | null = useMemo(() => (isFirebaseConfigured() ? new FirestoreStore() : null), []);
+  const [incoming, setIncoming] = useState<VolunteerVisibleRequest[]>([]);
+  const [trips, setTrips] = useState<CompanionTrip[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!store || !auth.user) return;
+    try {
+      const [requests, allTrips] = await Promise.all([
+        store.listVolunteerRequests(auth.user.uid),
+        store.listTrips(auth.user.uid),
+      ]);
+      setIncoming(requests);
+      setTrips(allTrips.filter((t) => t.volunteerId === auth.user?.uid));
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not load your requests');
+    }
+  }, [store, auth.user]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const accept = async (requestId: string) => {
+    if (!store || !auth.user) return;
+    setBusyId(requestId);
+    try {
+      const result = await volunteerAccepts({ store }, requestId, auth.user.uid, auth.user.displayName ?? 'Volunteer');
+      if (!result.accepted) {
+        toast({
+          title: result.reason === 'ALREADY_TAKEN' ? 'Someone else accepted first' : 'Could not accept',
+          description: result.reason,
+          status: 'warning',
+        });
+      } else {
+        toast({ title: 'Accepted', description: 'Waiting for the traveller to approve you.', status: 'success' });
+      }
+      await refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const decline = async (requestId: string) => {
+    if (!store) return;
+    setBusyId(requestId);
+    try {
+      await store.compareAndSetRequestStatus(requestId, ['VOLUNTEER_NOTIFIED'], { status: 'DECLINED', updatedAt: new Date().toISOString() });
+      await refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const active = trips.filter((t) => t.status === 'ACTIVE' || t.status === 'MATCHED');
+  const history = trips.filter((t) => t.status === 'COMPLETED' || t.status === 'CANCELLED');
 
   return (
     <>
@@ -25,15 +85,50 @@ export default function VolunteerPage() {
               <Text mb={4} fontSize="sm" color="gray.700">
                 Welcome, {auth.user.displayName ?? 'volunteer'}. Your profile is not verified unless a verification review has been completed.
               </Text>
-              <VolunteerAvailabilityToggle volunteerId={auth.user.uid} store={store} />
+              {loadError && <Alert status="error" mb={3}><AlertIcon /><AlertDescription role="alert">{loadError}</AlertDescription></Alert>}
+              <VolunteerAvailabilityToggle volunteerId={auth.user.uid} store={store} onSaved={() => void refresh()} />
+
               <Section title="Incoming requests" id="incoming-heading">
-                <EmptyState message="No incoming requests. You will be notified when a traveller's route matches yours." />
+                {incoming.length === 0 ? (
+                  <Text color="gray.600" fontSize="sm">No incoming requests. You will be notified when a traveller&apos;s route matches yours.</Text>
+                ) : (
+                  incoming.map((r) => (
+                    <IncomingRequestCard
+                      key={r.requestId}
+                      request={r}
+                      onAccept={accept}
+                      onDecline={decline}
+                      busy={busyId === r.requestId}
+                    />
+                  ))
+                )}
               </Section>
+
               <Section title="Active companion journey" id="active-heading">
-                <EmptyState message="No active journey." />
+                {active.length === 0 ? (
+                  <Text color="gray.600" fontSize="sm">No active journey.</Text>
+                ) : (
+                  active.map((t) => (
+                    <Box key={t.tripId} borderWidth="1px" borderRadius="md" p={3} mb={2}>
+                      <StatusPill label={t.status} tone={t.status === 'ACTIVE' ? 'green' : 'blue'} />
+                      <Text mt={2} fontSize="sm">With {t.travellerName}</Text>
+                      <Text fontSize="sm">{t.meetingInstructions}</Text>
+                      <Button as={Link} href="/volunteer/trip" size="sm" mt={2} colorScheme="teal">Open journey</Button>
+                    </Box>
+                  ))
+                )}
               </Section>
+
               <Section title="Completed assistance history" id="history-heading">
-                <EmptyState message="No completed trips yet." />
+                {history.length === 0 ? (
+                  <Text color="gray.600" fontSize="sm">No completed trips yet.</Text>
+                ) : (
+                  history.map((t) => (
+                    <Box key={t.tripId} borderWidth="1px" borderRadius="md" p={2} mb={2}>
+                      <Text fontSize="sm">{t.status} with {t.travellerName} on {new Date(t.endedAt ?? t.createdAt).toLocaleDateString()}</Text>
+                    </Box>
+                  ))
+                )}
               </Section>
             </>
           ) : (

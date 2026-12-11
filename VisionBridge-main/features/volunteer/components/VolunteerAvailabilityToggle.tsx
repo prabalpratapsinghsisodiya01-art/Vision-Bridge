@@ -25,13 +25,18 @@ export function VolunteerAvailabilityToggle({ volunteerId, store, initial, onSav
 
   const save = async () => {
     setSaving(true);
+    if (available && (!originArea || !destinationArea || !departure)) {
+      setSaving(false);
+      toast({ title: 'Add your planned journey', description: 'Starting location, destination and departure time are required while available.', status: 'warning' });
+      return;
+    }
     try {
-      await (store as unknown as { saveAvailability?: (a: unknown) => Promise<void> }).saveAvailability?.({
+      await store.saveAvailability({
         volunteerId,
         available,
         originArea,
         destinationArea,
-        departureTime: departure,
+        departureTime: departure ? new Date(departure).toISOString() : '',
         maxExtraDistanceMetres: maxDistance,
         maxExtraTimeSeconds: maxTimeMinutes * 60,
       });
