@@ -37,9 +37,36 @@ camera, speech, navigation or analysis file was modified.
 ## Known limitation: write security rules
 
 `firestore.rules` denies client writes to `assistanceRequests` status, `companionTrips`,
-`matchCandidates` and `notifications`. The status transitions run from the client in this build,
-so either (a) the rules must be loosened for a hackathon demo, or (b) move the transitions into API
-routes using the Admin SDK. Option (b) is the correct production design.
+`matchCandidates` and `notifications`, while the status transitions in this build run from the
+client.
+
+### Decision: left as-is (accepted, not a bug)
+
+The rules are deliberately unchanged. Consequence, stated plainly: **with these rules deployed,
+the two-account demo stops at the accept step.** `createRequest` and `saveAvailability` succeed,
+because the rules allow a traveller to create their own request and a volunteer to write their own
+availability document. Every later step is rejected by Firestore:
+
+| Step | Result with these rules |
+| --- | --- |
+| Create request, save availability | Allowed |
+| Volunteer accept (`compareAndSetRequestStatus`) | Rejected |
+| Traveller approve, trip start/complete/cancel | Rejected |
+| Report / block | Allowed (rules permit create) |
+
+So `volunteerAccepts`, `approveVolunteer`, `startTrip`, `completeTrip` and `cancelTrip` work only
+against `InMemoryStore` (tests/demo mode), not against Firestore as configured. None of this was
+tested against a live project.
+
+Two further consequences, from the rule lines:
+
+- `notifications` is `allow create, delete: if false` (`firestore.rules:68`), so `writeNotification`
+  is rejected even for the accept step — the traveller never receives that notification.
+- `companionTrips` is `allow write: if false` (`firestore.rules:46`), so `createTrip` also fails,
+  which means `approveVolunteer` cannot complete against Firestore.
+
+If the demo later needs the full flow, either loosen these rules for the hackathon, or move the
+transitions into API routes using the Admin SDK. The latter is the correct production design.
 
 ## Testing
 
