@@ -1,7 +1,7 @@
 import { Alert, AlertDescription, AlertIcon, Box, Button, FormControl, FormLabel, Heading, Input, Select, Text, useToast } from '@chakra-ui/react';
 import { useState } from 'react';
 import type { AssistanceType } from '../types/request.types';
-import { getDirections } from '../../../../utils/navigationHelper';
+import { getDirections } from '../../../utils/navigationHelper';
 import type { LatLng } from '../utils/geo';
 import { coarseLabel } from '../utils/geo';
 

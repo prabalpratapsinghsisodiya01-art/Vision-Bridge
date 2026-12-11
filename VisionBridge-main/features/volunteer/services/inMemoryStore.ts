@@ -9,6 +9,7 @@ import { canShareLocation } from '../types/trip.types';
 
 /** Simulated store for demo mode and tests. Never used in production paths. */
 export class InMemoryStore implements VolunteerStore {
+  readonly isLocal = true;
   private requests = new Map<string, AssistanceRequest>();
   private availability = new Map<string, VolunteerAvailability>();
   private blocks = new Map<string, string[]>();

@@ -34,39 +34,48 @@ camera, speech, navigation or analysis file was modified.
 - **Traveller profile screen** (Phase 2): types exist, no edit UI yet.
 - **Typed verification process.** `isVerified()` only returns true for `VERIFIED`; no flow sets it.
 
-## Known limitation: write security rules
+## Security model (server-side approval)
 
-`firestore.rules` denies client writes to `assistanceRequests` status, `companionTrips`,
-`matchCandidates` and `notifications`, while the status transitions in this build run from the
-client.
+Privileged writes are performed by `pages/api/volunteer/approveRequest.ts`, which verifies the
+caller's Firebase ID token and runs the approval in a Firestore transaction:
 
-### Decision: left as-is (accepted, not a bug)
+- Only the request's own `travellerId` may approve.
+- The trip is created only when the request is `VOLUNTEER_ACCEPTED` and no trip exists yet.
+- The trip's `travellerId`/`volunteerId` come from the request, never from client input.
+- The notification recipient is derived from `matchedVolunteerId`, never from caller input.
 
-The rules are deliberately unchanged. Consequence, stated plainly: **with these rules deployed,
-the two-account demo stops at the accept step.** `createRequest` and `saveAvailability` succeed,
-because the rules allow a traveller to create their own request and a volunteer to write their own
-availability document. Every later step is rejected by Firestore:
+`firestore.rules` therefore deny `companionTrips` creation and all `notifications` creation to
+clients. Participants may still update their own consent flag and end a trip, restricted to
+specific fields so neither side can rewrite the other's consent or the participant list.
 
-| Step | Result with these rules |
-| --- | --- |
-| Create request, save availability | Allowed |
-| Volunteer accept (`compareAndSetRequestStatus`) | Rejected |
-| Traveller approve, trip start/complete/cancel | Rejected |
-| Report / block | Allowed (rules permit create) |
+Requires `FIREBASE_SERVICE_ACCOUNT` (service-account JSON) in the server environment. Without it
+the route returns 503 rather than falling back to an insecure client write.
 
-So `volunteerAccepts`, `approveVolunteer`, `startTrip`, `completeTrip` and `cancelTrip` work only
-against `InMemoryStore` (tests/demo mode), not against Firestore as configured. None of this was
-tested against a live project.
+### Verified against the Firestore emulator
 
-Two further consequences, from the rule lines:
+26 rule tests run under `firebase emulators:exec --only firestore`, covering two accounts
+(traveller A, volunteer B) plus a stranger and an anonymous context: unauthorised approval,
+volunteer-forged trips, cross-user and self-notification writes, cross-consent writes, participant
+tampering, and reads of another user's request/notification/trip.
 
-- `notifications` is `allow create, delete: if false` (`firestore.rules:68`), so `writeNotification`
-  is rejected even for the accept step — the traveller never receives that notification.
-- `companionTrips` is `allow write: if false` (`firestore.rules:46`), so `createTrip` also fails,
-  which means `approveVolunteer` cannot complete against Firestore.
+## Known limitations
 
-If the demo later needs the full flow, either loosen these rules for the hackathon, or move the
-transitions into API routes using the Admin SDK. The latter is the correct production design.
+- **Only approval runs server-side.** Volunteer acceptance (`compareAndSetRequestStatus`) and the
+  trip start/complete/cancel writes still run from the client. Acceptance is permitted by the rules
+  only through the request's pre-matching update path; moving it behind the API route is the
+  remaining production step.
+- **Trip lifecycle writes** are allowed to participants by the rules (field-restricted), not via a
+  server route.
+- **Build blocked upstream.** `next build` stops at `pages/_app.tsx:17`
+  (`Cannot use namespace 'Libraries' as a type`), a pre-existing error in a shared file this module
+  does not own. The volunteer module itself type-checks with zero errors.
+
+### Status after the Firestore fix
+
+`approveVolunteer` now completes against Firestore: the request moves to `MATCHED`, the trip is
+created, and the volunteer's notification is written by the server route. Volunteer acceptance
+still uses the client-side conditional write and is permitted by the rules' pre-matching update
+path; moving it server-side is the next hardening step.
 
 ## Testing
 

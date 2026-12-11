@@ -1,4 +1,5 @@
 import { addDoc, collection, doc, getDoc, getDocs, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore';
+import type { FieldValue } from 'firebase/firestore';
 import { getFirebaseDb } from './firebaseClient';
 import type { AvailabilityInput, VolunteerStore } from './volunteerStore';
 import { toAvailabilityDocument } from './volunteerStore';
@@ -32,6 +33,7 @@ function toVisible(request: AssistanceRequest): VolunteerVisibleRequest {
  * server-enforced guarantee that two volunteers cannot both take the same request.
  */
 export class FirestoreStore implements VolunteerStore {
+  readonly isLocal = false;
   private db = () => getFirebaseDb();
 
   async listAvailableVolunteers(now: string): Promise<VolunteerAvailability[]> {
@@ -62,7 +64,7 @@ export class FirestoreStore implements VolunteerStore {
         if (!snap.exists()) throw new Error('MISSING');
         const current = snap.data().status as AssistanceRequestStatus;
         if (!expected.includes(current)) throw new Error('CONFLICT');
-        tx.update(ref, patch as Record<string, unknown>);
+        tx.update(ref, patch as Record<string, FieldValue | Partial<unknown> | undefined>);
       });
       return true;
     } catch (error) {
@@ -133,7 +135,7 @@ export class FirestoreStore implements VolunteerStore {
     return snap.docs.map((d) => d.data() as CompanionTrip);
   }
   async updateTrip(tripId: string, patch: Partial<CompanionTrip>): Promise<void> {
-    await updateDoc(doc(this.db(), COLLECTIONS.companionTrips, tripId), patch as Record<string, unknown>);
+    await updateDoc(doc(this.db(), COLLECTIONS.companionTrips, tripId), patch as Record<string, FieldValue | Partial<unknown> | undefined>);
   }
   async setConsent(tripId: string, role: 'traveller' | 'volunteer', granted: boolean): Promise<CompanionTrip> {
     await updateDoc(doc(this.db(), COLLECTIONS.companionTrips, tripId), { [`consent.${role}`]: granted });

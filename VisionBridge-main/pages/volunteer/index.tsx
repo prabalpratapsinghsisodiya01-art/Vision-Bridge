@@ -1,1 +1,1 @@
-export { default } from '../features/volunteer/pages/VolunteerPage';
+export { default } from '../../features/volunteer/pages/VolunteerPage';

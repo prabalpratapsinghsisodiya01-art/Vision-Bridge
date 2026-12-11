@@ -12,6 +12,8 @@ import { boundingBox } from '../utils/geo';
  * InMemoryStore in tests/demo mode, so the critical accept path is testable without Firebase.
  */
 export interface VolunteerStore {
+  /** True for the in-memory demo store, which bypasses the privileged API route. */
+  readonly isLocal: boolean;
   listAvailableVolunteers(now: string): Promise<VolunteerAvailability[]>;
   getRequest(requestId: string): Promise<AssistanceRequest | null>;
   /** Returns true when the write applied; false when someone else moved first. */

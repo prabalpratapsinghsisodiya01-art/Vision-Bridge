@@ -23,6 +23,34 @@ export async function approveVolunteer(ctx: WorkflowContext, requestId: string, 
   if (!request.matchedVolunteerId) throw new Error('No volunteer has accepted this request yet');
 
   const status = nextStatus(request.status, 'TRAVELLER_APPROVES');
+
+  // Demo/test mode has no API route and no Firestore rules to enforce.
+  if (store.isLocal) return approveLocally(store, request, requestId);
+
+  // Server-side approval: trip creation, status change and the notification are privileged writes
+  // that firestore.rules denies to clients. The API route verifies the token and does it atomically.
+  const token = await getIdToken();
+  const response = await fetch('/api/volunteer/approveRequest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ requestId }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error ?? 'Approval failed');
+  return { request: { ...request, status }, trip: payload.trip as CompanionTrip };
+}
+
+async function getIdToken(): Promise<string> {
+  const { getFirebaseAuth } = await import('./firebaseClient');
+  const user = getFirebaseAuth().currentUser;
+  if (!user) throw new Error('Not signed in');
+  return user.getIdToken();
+}
+
+/** Kept for InMemoryStore demo mode, which has no API route. */
+async function approveLocally(store: VolunteerStore, request: AssistanceRequest, requestId: string): Promise<{ request: AssistanceRequest; trip: CompanionTrip }> {
+  const now = new Date();
+  const status = nextStatus(request.status, 'TRAVELLER_APPROVES');
   const ok = await store.compareAndSetRequestStatus(requestId, [request.status], {
     status,
     updatedAt: now.toISOString(),
@@ -34,7 +62,7 @@ export async function approveVolunteer(ctx: WorkflowContext, requestId: string, 
     requestId,
     travellerId: request.travellerId,
     travellerName: request.travellerDisplayName,
-    volunteerId: request.matchedVolunteerId,
+    volunteerId: request.matchedVolunteerId as string,
     volunteerName: request.matchedVolunteerName ?? 'Volunteer',
     status: 'MATCHED',
     meetingPoint: request.route?.path[0] ?? { latitude: 0, longitude: 0 },
@@ -46,7 +74,7 @@ export async function approveVolunteer(ctx: WorkflowContext, requestId: string, 
   };
   await store.createTrip(trip);
   await store.writeNotification(
-    buildNotification(request.matchedVolunteerId, 'VOLUNTEER_TRAVELLER_APPROVED', 'The traveller approved you for this request.', { requestId, tripId: trip.tripId }, now)
+    buildNotification(request.matchedVolunteerId as string, 'VOLUNTEER_TRAVELLER_APPROVED', 'The traveller approved you for this request.', { requestId, tripId: trip.tripId }, now)
   );
   return { request: { ...request, status }, trip };
 }

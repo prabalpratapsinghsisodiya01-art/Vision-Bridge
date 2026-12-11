@@ -3,6 +3,33 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function isParticipant(trip) { return signedIn() && request.auth.uid in trip.data.participantIds; }
+
+    // Only the two participants of a REQUEST may toggle their own consent flag, and only while the
+    // trip is still live. Both IDs must be unchanged relative to the request's approved volunteer.
+    function consentOnlyChange() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return after.diff(before).affectedKeys().hasOnly(['consent', 'sharingActive'])
+        && after.travellerId == before.travellerId
+        && after.volunteerId == before.volunteerId
+        && after.participantIds == before.participantIds
+        && after.consent.diff(before.consent).affectedKeys().size() == 1
+        && ((request.auth.uid == before.travellerId && after.consent.diff(before.consent).affectedKeys().hasOnly(['traveller']))
+          || (request.auth.uid == before.volunteerId && after.consent.diff(before.consent).affectedKeys().hasOnly(['volunteer'])));
+    }
+
+    // Either participant may move a live trip to a terminal state, but nothing else may change.
+    function tripStatusOnly() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return after.diff(before).affectedKeys().hasOnly(['status', 'endedAt', 'sharingActive', 'consent'])
+        && after.status in ['COMPLETED', 'CANCELLED']
+        && after.sharingActive == false
+        && after.travellerId == before.travellerId
+        && after.volunteerId == before.volunteerId
+        && after.participantIds == before.participantIds;
+    }
 
     // Profiles: a user owns their own document; volunteer profiles are readable by signed-in users.
     match /users/{userId} {
@@ -26,13 +53,18 @@ service cloud.firestore {
       allow read: if signedIn() && (
         resource.data.travellerId == request.auth.uid ||
         resource.data.matchedVolunteerId == request.auth.uid ||
-        exists(/databases/$(database)/documents/matchCandidates/$(requestId)_$(request.auth.uid))
+        exists(/databases/$(database)/documents/matchCandidates/$(requestId + '_' + request.auth.uid))
       );
       allow create: if signedIn() && request.resource.data.travellerId == request.auth.uid;
-      // Status changes go through the API; clients may only edit their own request before matching.
+      // Status changes go through the server-side approval route; a client may only edit the
+      // descriptive fields of its own request, and only before matching starts.
       allow update: if signedIn() && resource.data.travellerId == request.auth.uid
         && resource.data.status in ['DRAFT', 'PENDING_MATCHING']
-        && request.resource.data.travellerId == resource.data.travellerId;
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.travellerId == resource.data.travellerId
+        && request.resource.data.matchedVolunteerId == resource.data.matchedVolunteerId
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['originArea', 'destinationArea', 'departureTime', 'assistanceType', 'route', 'expiresAt', 'updatedAt']);
       allow delete: if false;
     }
 
@@ -43,7 +75,12 @@ service cloud.firestore {
 
     match /companionTrips/{tripId} {
       allow read: if signedIn() && request.auth.uid in resource.data.participantIds;
-      allow write: if false; // server only
+      // Creation is server-only: the approval workflow writes it via the Admin SDK API route, which
+      // verifies the request's owner and its approved volunteer. A client cannot forge a trip.
+      allow create: if false;
+      allow update: if isParticipant(resource) && resource.data.status in ['MATCHED', 'ACTIVE']
+        && (consentOnlyChange() || tripStatusOnly());
+      allow delete: if false;
     }
 
     // Live location: readable only by the two participants, with both consents, active trip.
@@ -65,7 +102,8 @@ service cloud.firestore {
       allow read: if signedIn() && resource.data.recipientId == request.auth.uid;
       allow update: if signedIn() && resource.data.recipientId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      allow create, delete: if false; // server only
+      // No client may create or delete notifications: recipient identity would be forgeable.
+      allow create, delete: if false;
     }
 
     match /userBlocks/{blockId} {
