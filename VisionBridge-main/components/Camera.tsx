@@ -1,10 +1,12 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
-import { Box, Button, VStack, HStack, Container, Center, Text, Spinner, Alert, AlertIcon, VisuallyHidden, useColorMode, Icon, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter } from '@chakra-ui/react';
+import { Accordion, AccordionButton, AccordionIcon, AccordionItem, AccordionPanel, Box, Button, VStack, HStack, Container, Center, Heading, Text, Spinner, Alert, AlertIcon, VisuallyHidden, useColorMode, Icon, Modal, ModalOverlay, ModalContent, ModalHeader, ModalBody, ModalFooter } from '@chakra-ui/react';
 import { FaImage, FaVideo, FaCamera, FaPlay, FaStop, FaQuestionCircle } from 'react-icons/fa';
 import { analyzeImageWithAI } from '../utils/imageAnalysis';
 import { speakText, stopSpeaking, initializeAudio, getAudioContext, isAudioInitialized } from '../utils/speechSynthesis';
 import { useTranslation } from 'next-i18next'
 import Navigation from './Navigation';
+import TravellerAssistancePage from '../features/volunteer/pages/TravellerAssistancePage';
+import VolunteerPage from '../features/volunteer/pages/VolunteerPage';
 
 import { initializeSpeechRecognition, startNavigation, startSpeechRecognition } from '../utils/speechRecognition';
 import VoiceCommands from './VoiceCommands';
@@ -431,6 +433,39 @@ const Camera: React.FC = () => {
         )}
         
         <Navigation directions={navigationDirections} />
+
+        <Box as="section" aria-labelledby="assistance-options-heading" mt={4}>
+          <Heading id="assistance-options-heading" size="md" mb={2}>
+            Get or provide assistance
+          </Heading>
+          <Text fontSize="sm" mb={3}>
+            Request help for a journey or volunteer to support another traveller.
+          </Text>
+          <Accordion allowToggle>
+            <AccordionItem borderWidth="1px" borderRadius="md" mb={2}>
+              <AccordionButton>
+                <Box flex="1" textAlign="left" fontWeight="semibold">
+                  Request assistance
+                </Box>
+                <AccordionIcon />
+              </AccordionButton>
+              <AccordionPanel pb={4}>
+                <TravellerAssistancePage />
+              </AccordionPanel>
+            </AccordionItem>
+            <AccordionItem borderWidth="1px" borderRadius="md">
+              <AccordionButton>
+                <Box flex="1" textAlign="left" fontWeight="semibold">
+                  Volunteer to help
+                </Box>
+                <AccordionIcon />
+              </AccordionButton>
+              <AccordionPanel pb={4}>
+                <VolunteerPage />
+              </AccordionPanel>
+            </AccordionItem>
+          </Accordion>
+        </Box>
       </VStack>
       
       <Modal isOpen={showInitModal} onClose={() => {}}>
