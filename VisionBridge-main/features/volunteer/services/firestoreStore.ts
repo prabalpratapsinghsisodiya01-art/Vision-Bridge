@@ -100,6 +100,7 @@ export class FirestoreStore implements VolunteerStore {
     const results: VolunteerVisibleRequest[] = [];
     for (const d of snap.docs) {
       const data = d.data();
+      if (data.declined === true) continue;
       const request = await this.getRequest(data.requestId as string);
       if (request && request.status === 'VOLUNTEER_NOTIFIED') {
         results.push({ ...toVisible(request), ...(data.visible ?? {}) });

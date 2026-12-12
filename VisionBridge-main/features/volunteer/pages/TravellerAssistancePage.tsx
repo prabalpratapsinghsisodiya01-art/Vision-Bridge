@@ -7,11 +7,10 @@ import { AssistanceRequestForm, type AssistanceRequestDraft } from '../component
 import { ConfirmAction } from '../components/ConfirmAction';
 import { EmptyState, Section, StatusPill } from '../components/ui';
 import { useAuthUser } from '../hooks/useAuthUser';
-import { findMatches } from '../services/routeMatchingService';
 import type { VolunteerStore } from '../services/volunteerStore';
 import { FirestoreStore } from '../services/firestoreStore';
 import { isFirebaseConfigured } from '../services/firebaseClient';
-import { approveVolunteer, rejectVolunteer } from '../services/companionTripService';
+import { approveVolunteer, cancelRequest, matchRequest, rejectVolunteer } from '../services/companionTripService';
 import type { AssistanceRequest } from '../types/request.types';
 
 export default function TravellerAssistancePage() {
@@ -54,10 +53,7 @@ export default function TravellerAssistancePage() {
     await store.createRequest(request);
     await refresh();
     try {
-      const { candidates } = await findMatches(store, request);
-      if (candidates.length) {
-        await store.compareAndSetRequestStatus(request.requestId, ['PENDING_MATCHING'], { status: 'VOLUNTEER_NOTIFIED' });
-      }
+      await matchRequest({ store }, request);
       await refresh();
     } catch (e) {
       toast({ title: 'Matching failed', description: e instanceof Error ? e.message : undefined, status: 'warning' });
@@ -65,11 +61,13 @@ export default function TravellerAssistancePage() {
   };
 
   const cancel = async (requestId: string) => {
-    if (!store) return;
-    await store.compareAndSetRequestStatus(requestId, ['DRAFT', 'PENDING_MATCHING', 'VOLUNTEER_NOTIFIED', 'VOLUNTEER_ACCEPTED'], {
-      status: 'CANCELLED', cancelledAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    });
-    await refresh();
+    if (!store || !auth.user) return;
+    try {
+      await cancelRequest({ store }, requestId, auth.user.uid);
+      await refresh();
+    } catch (e) {
+      toast({ title: 'Could not cancel', description: e instanceof Error ? e.message : undefined, status: 'error' });
+    }
   };
 
   const approve = async (requestId: string) => {

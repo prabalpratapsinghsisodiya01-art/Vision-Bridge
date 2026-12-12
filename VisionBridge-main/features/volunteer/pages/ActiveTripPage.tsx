@@ -1,7 +1,9 @@
-import { Alert, AlertDescription, AlertIcon, Button, Container, Heading, Text, useToast } from '@chakra-ui/react';
+import { Alert, AlertDescription, AlertIcon, Box, Button, Container, Heading, useToast } from '@chakra-ui/react';
 import Head from 'next/head';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActiveCompanionTrip } from '../components/ActiveCompanionTrip';
+import { AuthGate } from '../components/AuthGate';
 import { EmptyState } from '../components/ui';
 import { useAuthUser } from '../hooks/useAuthUser';
 import { FirestoreStore } from '../services/firestoreStore';
@@ -55,33 +57,39 @@ export default function ActiveTripPage() {
       <Head><title>Active companion journey - Vision Bridge</title></Head>
       <Container maxW="container.md" py={6}>
         <Heading as="h1" size="lg" mb={4}>Active companion journey</Heading>
-        {error && <Alert status="error" mb={3}><AlertIcon /><AlertDescription role="alert">{error}</AlertDescription></Alert>}
-        {trip && auth.user && store ? (
-          <ActiveCompanionTrip
-            trip={trip}
-            currentUserId={auth.user.uid}
-            onToggleConsent={toggleConsent}
-            onStart={() => run(() => startTrip({ store }, trip.tripId, auth.user!.uid), 'Journey started')}
-            onEnd={() => run(() => completeTrip({ store }, trip.tripId, auth.user!.uid), 'Journey completed')}
-            onCancel={() => run(() => cancelTrip({ store }, trip.tripId, auth.user!.uid), 'Journey cancelled')}
-            onReport={async (input) => {
-              await run(
-                () => reportParticipant({ store }, { ...input, requestId: trip.requestId, tripId: trip.tripId, reporterId: auth.user!.uid }),
-                'Report submitted'
-              );
-            }}
-            onBlock={async (blockedId) => {
-              await run(() => blockParticipant({ store }, auth.user!.uid, blockedId), 'User blocked');
-            }}
-          />
-        ) : (
-          <>
-            <EmptyState message="No active journey. Journeys appear here once a volunteer has been approved." />
-            {trips.length > 0 && (
-              <Button mt={3} size="sm" variant="outline" onClick={() => setSelectedId(trips[0].tripId)}>View most recent journey</Button>
-            )}
-          </>
-        )}
+        <AuthGate auth={auth}>
+          {error && <Alert status="error" mb={3}><AlertIcon /><AlertDescription role="alert">{error}</AlertDescription></Alert>}
+          {trip && auth.user && store ? (
+            <ActiveCompanionTrip
+              trip={trip}
+              currentUserId={auth.user.uid}
+              onToggleConsent={toggleConsent}
+              onStart={() => run(() => startTrip({ store }, trip.tripId, auth.user!.uid), 'Journey started')}
+              onEnd={() => run(() => completeTrip({ store }, trip.tripId, auth.user!.uid), 'Journey completed')}
+              onCancel={() => run(() => cancelTrip({ store }, trip.tripId, auth.user!.uid), 'Journey cancelled')}
+              onReport={async (input) => {
+                await run(
+                  () => reportParticipant({ store }, { ...input, requestId: trip.requestId, tripId: trip.tripId, reporterId: auth.user!.uid }),
+                  'Report submitted'
+                );
+              }}
+              onBlock={async (blockedId) => {
+                await run(() => blockParticipant({ store }, auth.user!.uid, blockedId), 'User blocked');
+              }}
+            />
+          ) : (
+            <>
+              <EmptyState message="No active journey. Journeys appear here once a volunteer has been approved." />
+              {trips.length > 0 && (
+                <Button mt={3} size="sm" variant="outline" onClick={() => setSelectedId(trips[0].tripId)}>View most recent journey</Button>
+              )}
+            </>
+          )}
+          <Box mt={4}>
+            <Button as={Link} href="/volunteer" variant="link" mr={4}>Go to volunteer dashboard</Button>
+            <Button as={Link} href="/volunteer/traveller" variant="link">Go to traveller assistance</Button>
+          </Box>
+        </AuthGate>
       </Container>
     </>
   );

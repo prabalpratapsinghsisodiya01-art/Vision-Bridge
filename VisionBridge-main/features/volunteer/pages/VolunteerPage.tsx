@@ -10,7 +10,7 @@ import { useAuthUser } from '../hooks/useAuthUser';
 import { FirestoreStore } from '../services/firestoreStore';
 import { isFirebaseConfigured } from '../services/firebaseClient';
 import type { VolunteerStore } from '../services/volunteerStore';
-import { volunteerAccepts } from '../services/companionTripService';
+import { volunteerAccepts, volunteerDeclines } from '../services/companionTripService';
 import type { VolunteerVisibleRequest } from '../types/request.types';
 import type { CompanionTrip } from '../types/trip.types';
 
@@ -55,6 +55,8 @@ export default function VolunteerPage() {
         toast({ title: 'Accepted', description: 'Waiting for the traveller to approve you.', status: 'success' });
       }
       await refresh();
+    } catch (e) {
+      toast({ title: 'Could not accept', description: e instanceof Error ? e.message : undefined, status: 'error' });
     } finally {
       setBusyId(null);
     }
@@ -64,8 +66,10 @@ export default function VolunteerPage() {
     if (!store) return;
     setBusyId(requestId);
     try {
-      await store.compareAndSetRequestStatus(requestId, ['VOLUNTEER_NOTIFIED'], { status: 'DECLINED', updatedAt: new Date().toISOString() });
+      await volunteerDeclines({ store }, requestId);
       await refresh();
+    } catch (e) {
+      toast({ title: 'Could not decline', description: e instanceof Error ? e.message : undefined, status: 'error' });
     } finally {
       setBusyId(null);
     }

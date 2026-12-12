@@ -1,5 +1,7 @@
 import { Box, Button, FormControl, FormHelperText, FormLabel, Heading, Input, Switch, Text, VStack, useToast } from '@chakra-ui/react';
 import { useState } from 'react';
+import { getDirections } from '../../../utils/navigationHelper';
+import type { LatLng } from '../utils/geo';
 import type { VolunteerStore } from '../services/volunteerStore';
 
 export interface AvailabilityFormProps {
@@ -31,6 +33,16 @@ export function VolunteerAvailabilityToggle({ volunteerId, store, initial, onSav
       return;
     }
     try {
+      let routePath: LatLng[] = [];
+      if (available) {
+        if (typeof google === 'undefined' || !google.maps?.TravelMode) {
+          throw new Error('Google Maps directions are not ready yet. Check NEXT_PUBLIC_GOOGLE_MAPS_API_KEY and try again.');
+        }
+        const directions = await getDirections(originArea, destinationArea, google.maps.TravelMode.WALKING);
+        const leg = directions.routes[0]?.legs[0];
+        if (!leg) throw new Error('No walking route found between those locations.');
+        leg.steps.forEach((step) => step.path.forEach((p) => routePath.push({ latitude: p.lat(), longitude: p.lng() })));
+      }
       await store.saveAvailability({
         volunteerId,
         available,
@@ -39,6 +51,7 @@ export function VolunteerAvailabilityToggle({ volunteerId, store, initial, onSav
         departureTime: departure ? new Date(departure).toISOString() : '',
         maxExtraDistanceMetres: maxDistance,
         maxExtraTimeSeconds: maxTimeMinutes * 60,
+        routePath,
       });
       toast({ title: available ? 'You are available' : 'You are now unavailable', status: 'success', duration: 3000 });
       onSaved?.(available);

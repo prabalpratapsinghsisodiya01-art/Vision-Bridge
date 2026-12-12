@@ -29,15 +29,8 @@ export async function approveVolunteer(ctx: WorkflowContext, requestId: string, 
 
   // Server-side approval: trip creation, status change and the notification are privileged writes
   // that firestore.rules denies to clients. The API route verifies the token and does it atomically.
-  const token = await getIdToken();
-  const response = await fetch('/api/volunteer/approveRequest', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ requestId }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error ?? 'Approval failed');
-  return { request: { ...request, status }, trip: payload.trip as CompanionTrip };
+  const payload = await postVolunteerApi<{ trip: CompanionTrip }>('/api/volunteer/approveRequest', { requestId }, 'Approval failed');
+  return { request: { ...request, status }, trip: payload.trip };
 }
 
 async function getIdToken(): Promise<string> {
@@ -45,6 +38,18 @@ async function getIdToken(): Promise<string> {
   const user = getFirebaseAuth().currentUser;
   if (!user) throw new Error('Not signed in');
   return user.getIdToken();
+}
+
+async function postVolunteerApi<T>(path: string, body: Record<string, unknown>, fallbackError: string): Promise<T> {
+  const token = await getIdToken();
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error ?? fallbackError);
+  return payload as T;
 }
 
 /** Kept for InMemoryStore demo mode, which has no API route. */
@@ -85,6 +90,10 @@ export async function rejectVolunteer(ctx: WorkflowContext, requestId: string, t
   if (!request) throw new Error('Request not found');
   if (request.travellerId !== travellerId) throw new Error('Only the traveller can reject this volunteer');
   const status = nextStatus(request.status, 'TRAVELLER_REJECTS');
+  if (!store.isLocal) {
+    await postVolunteerApi('/api/volunteer/requestAction', { requestId, action: 'rejectVolunteer' }, 'Could not reject volunteer');
+    return { ...request, status };
+  }
   const ok = await store.compareAndSetRequestStatus(requestId, [request.status], { status, updatedAt: new Date().toISOString() });
   if (!ok) throw new Error('Request changed while updating; please reload');
   if (request.matchedVolunteerId) {
@@ -95,8 +104,48 @@ export async function rejectVolunteer(ctx: WorkflowContext, requestId: string, t
   return { ...request, status };
 }
 
+export async function cancelRequest(ctx: WorkflowContext, requestId: string, travellerId: string): Promise<void> {
+  const { store } = ctx;
+  if (!store.isLocal) {
+    await postVolunteerApi('/api/volunteer/requestAction', { requestId, action: 'cancel' }, 'Could not cancel request');
+    return;
+  }
+  const request = await store.getRequest(requestId);
+  if (!request) throw new Error('Request not found');
+  if (request.travellerId !== travellerId) throw new Error('Only the traveller can cancel this request');
+  await store.compareAndSetRequestStatus(requestId, ['DRAFT', 'PENDING_MATCHING', 'VOLUNTEER_NOTIFIED', 'VOLUNTEER_ACCEPTED'], {
+    status: 'CANCELLED', cancelledAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function matchRequest(ctx: WorkflowContext, request: AssistanceRequest): Promise<{ matchedCount: number }> {
+  const { store } = ctx;
+  if (!store.isLocal) {
+    return postVolunteerApi<{ matchedCount: number }>('/api/volunteer/matchRequest', { requestId: request.requestId }, 'Matching failed');
+  }
+  const { findMatches } = await import('./routeMatchingService');
+  const { candidates } = await findMatches(store, request);
+  if (candidates.length) {
+    await store.compareAndSetRequestStatus(request.requestId, ['PENDING_MATCHING'], { status: 'VOLUNTEER_NOTIFIED' });
+  }
+  return { matchedCount: candidates.length };
+}
+
+export async function volunteerDeclines(ctx: WorkflowContext, requestId: string): Promise<void> {
+  const { store } = ctx;
+  if (!store.isLocal) {
+    await postVolunteerApi('/api/volunteer/declineRequest', { requestId }, 'Could not decline request');
+    return;
+  }
+  await store.compareAndSetRequestStatus(requestId, ['VOLUNTEER_NOTIFIED'], { status: 'DECLINED', updatedAt: new Date().toISOString() });
+}
+
 export async function startTrip(ctx: WorkflowContext, tripId: string, userId: string): Promise<CompanionTrip> {
   const { store } = ctx;
+  if (!store.isLocal) {
+    const payload = await postVolunteerApi<{ trip: CompanionTrip }>('/api/volunteer/tripAction', { tripId, action: 'start' }, 'Could not start journey');
+    return payload.trip;
+  }
   const trip = await store.getTrip(tripId);
   if (!trip) throw new Error('Trip not found');
   assertParticipant(trip, userId);
@@ -110,6 +159,10 @@ export async function startTrip(ctx: WorkflowContext, tripId: string, userId: st
 
 export async function completeTrip(ctx: WorkflowContext, tripId: string, userId: string): Promise<CompanionTrip> {
   const { store } = ctx;
+  if (!store.isLocal) {
+    const payload = await postVolunteerApi<{ trip: CompanionTrip }>('/api/volunteer/tripAction', { tripId, action: 'complete' }, 'Could not complete journey');
+    return payload.trip;
+  }
   const trip = await store.getTrip(tripId);
   if (!trip) throw new Error('Trip not found');
   assertParticipant(trip, userId);
@@ -125,6 +178,10 @@ export async function completeTrip(ctx: WorkflowContext, tripId: string, userId:
 
 export async function cancelTrip(ctx: WorkflowContext, tripId: string, userId: string): Promise<CompanionTrip> {
   const { store } = ctx;
+  if (!store.isLocal) {
+    const payload = await postVolunteerApi<{ trip: CompanionTrip }>('/api/volunteer/tripAction', { tripId, action: 'cancel' }, 'Could not cancel journey');
+    return payload.trip;
+  }
   const trip = await store.getTrip(tripId);
   if (!trip) throw new Error('Trip not found');
   assertParticipant(trip, userId);
