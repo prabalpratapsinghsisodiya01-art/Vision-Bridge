@@ -23,8 +23,8 @@ function MyApp({ Component, pageProps }: AppProps) {
     }
   }, [isLoaded]);
 
-  if (!isLoaded) return <div>Loading...</div>;
-
+  // The Maps loader is preloaded here for its side effect only; no page renders a map,
+  // so waiting on it here would block every route when Maps is slow or unconfigured.
   return (
     <ChakraProvider theme={theme}>
       <ColorModeScript initialColorMode={theme.config.initialColorMode} />

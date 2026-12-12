@@ -66,6 +66,15 @@ const Home: NextPage = () => {
                   {t('learnMore')}
                 </Button>
               </Stack>
+
+              <HStack spacing={4} wrap="wrap" justify={{ base: 'center', lg: 'start' }}>
+                <Button as={Link} href="/volunteer" variant="ghost" color="blue.300">
+                  Volunteer dashboard
+                </Button>
+                <Button as={Link} href="/volunteer/traveller" variant="ghost" color="blue.300">
+                  Request assistance
+                </Button>
+              </HStack>
             </VStack>
           </Flex>
 

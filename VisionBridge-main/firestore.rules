@@ -1,0 +1,126 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function isParticipant(trip) { return signedIn() && request.auth.uid in trip.data.participantIds; }
+
+    // Only the two participants of a REQUEST may toggle their own consent flag, and only while the
+    // trip is still live. Both IDs must be unchanged relative to the request's approved volunteer.
+    function consentOnlyChange() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return after.diff(before).affectedKeys().hasOnly(['consent', 'sharingActive'])
+        && after.travellerId == before.travellerId
+        && after.volunteerId == before.volunteerId
+        && after.participantIds == before.participantIds
+        && after.consent.diff(before.consent).affectedKeys().size() == 1
+        && ((request.auth.uid == before.travellerId && after.consent.diff(before.consent).affectedKeys().hasOnly(['traveller']))
+          || (request.auth.uid == before.volunteerId && after.consent.diff(before.consent).affectedKeys().hasOnly(['volunteer'])));
+    }
+
+    // Either participant may move a live trip to a terminal state, but nothing else may change.
+    function tripStatusOnly() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return after.diff(before).affectedKeys().hasOnly(['status', 'endedAt', 'sharingActive', 'consent'])
+        && after.status in ['COMPLETED', 'CANCELLED']
+        && after.sharingActive == false
+        && after.travellerId == before.travellerId
+        && after.volunteerId == before.volunteerId
+        && after.participantIds == before.participantIds;
+    }
+
+    // Profiles: a user owns their own document; volunteer profiles are readable by signed-in users.
+    match /users/{userId} {
+      allow read: if isSelf(userId);
+      allow write: if isSelf(userId);
+    }
+
+    match /volunteerProfiles/{userId} {
+      allow read: if signedIn();
+      allow write: if isSelf(userId);
+    }
+
+    // Availability is public only in the coarse fields the matcher needs.
+    match /volunteerAvailability/{volunteerId} {
+      allow read: if signedIn();
+      allow write: if isSelf(volunteerId);
+    }
+
+    // Requests are visible to the traveller and, once they are a candidate, to the volunteer.
+    match /assistanceRequests/{requestId} {
+      allow read: if signedIn() && (
+        resource.data.travellerId == request.auth.uid ||
+        resource.data.matchedVolunteerId == request.auth.uid ||
+        exists(/databases/$(database)/documents/matchCandidates/$(requestId + '_' + request.auth.uid))
+      );
+      allow create: if signedIn() && request.resource.data.travellerId == request.auth.uid;
+      // Status changes go through the server-side approval route; a client may only edit the
+      // descriptive fields of its own request, and only before matching starts.
+      allow update: if signedIn() && resource.data.travellerId == request.auth.uid
+        && resource.data.status in ['DRAFT', 'PENDING_MATCHING']
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.travellerId == resource.data.travellerId
+        && request.resource.data.matchedVolunteerId == resource.data.matchedVolunteerId
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['originArea', 'destinationArea', 'departureTime', 'assistanceType', 'route', 'expiresAt', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /matchCandidates/{candidateId} {
+      allow read: if signedIn();
+      allow write: if false; // server only
+    }
+
+    match /companionTrips/{tripId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.participantIds;
+      // Creation is server-only: the approval workflow writes it via the Admin SDK API route, which
+      // verifies the request's owner and its approved volunteer. A client cannot forge a trip.
+      allow create: if false;
+      allow update: if isParticipant(resource) && resource.data.status in ['MATCHED', 'ACTIVE']
+        && (consentOnlyChange() || tripStatusOnly());
+      allow delete: if false;
+    }
+
+    // Live location: readable only by the two participants, with both consents, active trip.
+    match /companionTrips/{tripId}/liveLocation/{docId} {
+      allow read: if signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/companionTrips/$(tripId)).data.participantIds
+        && get(/databases/$(database)/documents/companionTrips/$(tripId)).data.status == 'ACTIVE'
+        && get(/databases/$(database)/documents/companionTrips/$(tripId)).data.consent.traveller == true
+        && get(/databases/$(database)/documents/companionTrips/$(tripId)).data.consent.volunteer == true;
+      allow write: if signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/companionTrips/$(tripId)).data.participantIds
+        && get(/databases/$(database)/documents/companionTrips/$(tripId)).data.status == 'ACTIVE'
+        && get(/databases/$(database)/documents/companionTrips/$(tripId)).data.consent.traveller == true
+        && get(/databases/$(database)/documents/companionTrips/$(tripId)).data.consent.volunteer == true
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.recipientId == request.auth.uid;
+      allow update: if signedIn() && resource.data.recipientId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      // No client may create or delete notifications: recipient identity would be forgeable.
+      allow create, delete: if false;
+    }
+
+    match /userBlocks/{blockId} {
+      allow read: if signedIn() && (resource.data.blockerId == request.auth.uid || resource.data.blockedId == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.blockerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /userReports/{reportId} {
+      allow read: if signedIn() && resource.data.reporterId == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Default deny for anything not listed above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
